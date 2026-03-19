@@ -1,0 +1,58 @@
+import { Link, Head, usePage } from '@inertiajs/react';
+import { ArrowRight } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { HeroCanvas } from '@/components/HeroCanvas';
+import { login, register } from '@/routes';
+
+function GuestCallToAction() {
+    return (
+        <div className="flex flex-col items-center gap-5">
+            {/* Feature pills */}
+            <div className="flex flex-wrap justify-center gap-2">
+                {['10 free credits', 'No payment required', 'Instant results'].map((f) => (
+                    <span
+                        key={f}
+                        className="rounded-full border border-border/60 bg-accent/40 px-3 py-1 text-xs text-muted-foreground"
+                    >
+                        {f}
+                    </span>
+                ))}
+            </div>
+
+            {/* Primary CTA */}
+            <Link
+                href={register().url}
+                className="group flex items-center gap-2 rounded-xl border border-app-accent/30 bg-app-accent/10 px-6 py-3 text-sm font-medium text-app-accent shadow-[0_0_24px_-6px_oklch(0.67_0.19_245_/_0.35)] transition-all duration-200 hover:bg-app-accent/20 hover:shadow-[0_0_32px_-4px_oklch(0.67_0.19_245_/_0.5)]"
+            >
+                Get started free
+                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </Link>
+
+            <p className="text-xs text-muted-foreground">
+                Already have an account?{' '}
+                <Link
+                    href={login().url}
+                    className="text-foreground/70 underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                >
+                    Sign in
+                </Link>
+            </p>
+        </div>
+    );
+}
+
+export default function App() {
+    const { auth } = usePage().props;
+    const isAuthenticated = !!auth?.user;
+
+    return (
+        <>
+            <Head title="AI Image Enhancer" />
+            <AppShell>
+                <HeroCanvas>
+                    {!isAuthenticated && <GuestCallToAction />}
+                </HeroCanvas>
+            </AppShell>
+        </>
+    );
+}

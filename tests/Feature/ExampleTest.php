@@ -1,7 +1,13 @@
 <?php
 
-it('returns a successful response', function () {
-    $response = $this->get('/');
+use App\Models\User;
 
-    $response->assertStatus(200);
+it('shows landing page to unauthenticated visitors', function () {
+    $this->get('/')->assertStatus(200);
+});
+
+it('renders app page for authenticated users', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get('/')->assertStatus(200);
 });

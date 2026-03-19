@@ -1,7 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
-import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -11,6 +10,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
+import { cn } from '@/lib/utils';
 
 type Props = {
     status?: string;
@@ -18,103 +18,134 @@ type Props = {
     canRegister: boolean;
 };
 
-export default function Login({
-    status,
-    canResetPassword,
-    canRegister,
-}: Props) {
+function FieldLabel({
+    htmlFor,
+    children,
+}: {
+    htmlFor: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <Label
+            htmlFor={htmlFor}
+            className="text-[0.7rem] font-medium uppercase tracking-[0.08em] text-muted-foreground"
+        >
+            {children}
+        </Label>
+    );
+}
+
+export default function Login({ status, canResetPassword, canRegister }: Props) {
     return (
         <AuthLayout
-            title="Log in to your account"
-            description="Enter your email and password below to log in"
+            title="Welcome back"
+            description="Sign in to continue"
         >
-            <Head title="Log in" />
+            <Head title="Sign in" />
+
+            {status && (
+                <div className="mb-6 rounded-lg border border-border bg-accent/50 px-4 py-3 text-center text-sm text-foreground">
+                    {status}
+                </div>
+            )}
 
             <Form
                 {...store.form()}
                 resetOnSuccess={['password']}
-                className="flex flex-col gap-6"
+                className="flex flex-col gap-5"
             >
                 {({ processing, errors }) => (
                     <>
-                        <div className="grid gap-6">
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
-                                <Input
-                                    id="email"
-                                    type="email"
-                                    name="email"
-                                    required
-                                    autoFocus
-                                    tabIndex={1}
-                                    autoComplete="email"
-                                    placeholder="email@example.com"
-                                />
-                                <InputError message={errors.email} />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <div className="flex items-center">
-                                    <Label htmlFor="password">Password</Label>
-                                    {canResetPassword && (
-                                        <TextLink
-                                            href={request()}
-                                            className="ml-auto text-sm"
-                                            tabIndex={5}
-                                        >
-                                            Forgot password?
-                                        </TextLink>
-                                    )}
-                                </div>
-                                <PasswordInput
-                                    id="password"
-                                    name="password"
-                                    required
-                                    tabIndex={2}
-                                    autoComplete="current-password"
-                                    placeholder="Password"
-                                />
-                                <InputError message={errors.password} />
-                            </div>
-
-                            <div className="flex items-center space-x-3">
-                                <Checkbox
-                                    id="remember"
-                                    name="remember"
-                                    tabIndex={3}
-                                />
-                                <Label htmlFor="remember">Remember me</Label>
-                            </div>
-
-                            <Button
-                                type="submit"
-                                className="mt-4 w-full"
-                                tabIndex={4}
-                                disabled={processing}
-                                data-test="login-button"
-                            >
-                                {processing && <Spinner />}
-                                Log in
-                            </Button>
+                        {/* Email */}
+                        <div className="flex flex-col gap-2">
+                            <FieldLabel htmlFor="email">Email address</FieldLabel>
+                            <Input
+                                id="email"
+                                type="email"
+                                name="email"
+                                required
+                                autoFocus
+                                tabIndex={1}
+                                autoComplete="email"
+                                placeholder="you@example.com"
+                                className="bg-background/60 placeholder:text-muted-foreground/40"
+                            />
+                            <InputError message={errors.email} />
                         </div>
 
-                        {canRegister && (
-                            <div className="text-center text-sm text-muted-foreground">
-                                Don't have an account?{' '}
-                                <TextLink href={register()} tabIndex={5}>
-                                    Sign up
-                                </TextLink>
+                        {/* Password */}
+                        <div className="flex flex-col gap-2">
+                            <div className="flex items-center justify-between">
+                                <FieldLabel htmlFor="password">Password</FieldLabel>
+                                {canResetPassword && (
+                                    <a
+                                        href={request().url}
+                                        tabIndex={5}
+                                        className="text-[0.7rem] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                                    >
+                                        Forgot password?
+                                    </a>
+                                )}
                             </div>
+                            <PasswordInput
+                                id="password"
+                                name="password"
+                                required
+                                tabIndex={2}
+                                autoComplete="current-password"
+                                placeholder="••••••••"
+                                className="bg-background/60 placeholder:text-muted-foreground/40"
+                            />
+                            <InputError message={errors.password} />
+                        </div>
+
+                        {/* Remember me */}
+                        <div className="flex items-center gap-2.5">
+                            <Checkbox
+                                id="remember"
+                                name="remember"
+                                tabIndex={3}
+                            />
+                            <Label
+                                htmlFor="remember"
+                                className="text-[0.7rem] font-medium uppercase tracking-[0.08em] text-muted-foreground cursor-pointer"
+                            >
+                                Remember me
+                            </Label>
+                        </div>
+
+                        {/* Submit */}
+                        <Button
+                            type="submit"
+                            className={cn(
+                                'mt-2 w-full font-medium tracking-wide',
+                                'shadow-[0_0_20px_-5px_oklch(0.67_0.19_245_/_0.4)]',
+                                'hover:shadow-[0_0_28px_-4px_oklch(0.67_0.19_245_/_0.55)]',
+                                'transition-shadow duration-200',
+                            )}
+                            tabIndex={4}
+                            disabled={processing}
+                        >
+                            {processing && <Spinner />}
+                            Sign in
+                        </Button>
+
+                        {/* Register link */}
+                        {canRegister && (
+                            <p className="mt-1 text-center text-xs text-muted-foreground">
+                                Don't have an account?{' '}
+                                <a
+                                    href={register().url}
+                                    tabIndex={6}
+                                    className="text-foreground underline-offset-4 transition-colors hover:underline"
+                                >
+                                    Sign up
+                                </a>
+                            </p>
                         )}
                     </>
                 )}
             </Form>
-
-            {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    {status}
-                </div>
-            )}
         </AuthLayout>
     );
 }
