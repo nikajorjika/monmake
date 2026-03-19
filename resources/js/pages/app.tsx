@@ -1,11 +1,30 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
+import { ActionPill } from '@/components/ActionPill';
 import { AppShell } from '@/components/AppShell';
+import { GenerateButton } from '@/components/GenerateButton';
 import { HeroCanvas } from '@/components/HeroCanvas';
 import { UploadSurface } from '@/components/UploadSurface';
 import { ApiError, uploadImage } from '@/lib/api';
 import { login, register } from '@/routes';
+
+type ActionType = 'enhance' | 'make_professional';
+
+const ACTIONS: { action: ActionType; label: string; description: string; cost: number }[] = [
+    {
+        action: 'enhance',
+        label: 'Enhance',
+        description: 'Sharpen, brighten, and clean up your image',
+        cost: 1,
+    },
+    {
+        action: 'make_professional',
+        label: 'Make Professional',
+        description: 'Transform into a polished, professional portrait',
+        cost: 2,
+    },
+];
 
 // ─── Screen state machine ────────────────────────────────────────────────────
 type ScreenState = 'idle' | 'uploading' | 'ready' | 'processing' | 'result' | 'error';
@@ -48,16 +67,21 @@ function GuestCallToAction() {
 
 // ─── Authenticated tool ───────────────────────────────────────────────────────
 function AuthenticatedTool() {
+    const { auth } = usePage().props;
+    const userCredits: number = auth?.user?.credits ?? 0;
+
     const [screenState, setScreenState] = useState<ScreenState>('idle');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [generationId, setGenerationId] = useState<string | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
+    const [selectedAction, setSelectedAction] = useState<ActionType | null>(null);
 
     async function handleFileChange(file: File | null) {
         if (!file) {
             setSelectedFile(null);
             setGenerationId(null);
             setUploadError(null);
+            setSelectedAction(null);
             setScreenState('idle');
             return;
         }
@@ -95,11 +119,42 @@ function AuthenticatedTool() {
                 </p>
             )}
 
-            {/* Action pills + generate CTA will be added in US-008 / US-009 */}
-            {screenState === 'ready' && generationId && (
-                <p className="text-center text-xs text-muted-foreground/50">
-                    Image ready · generation {generationId.slice(0, 8)}…
-                </p>
+            {screenState === 'ready' && (
+                <div className="flex w-full flex-col gap-3">
+                    {ACTIONS.map((a) => (
+                        <ActionPill
+                            key={a.action}
+                            {...a}
+                            selected={selectedAction === a.action}
+                            onSelect={setSelectedAction}
+                        />
+                    ))}
+
+                    {(() => {
+                        const action = ACTIONS.find((a) => a.action === selectedAction);
+                        const cost = action?.cost ?? 0;
+                        const hasAction = selectedAction !== null;
+                        const hasCredits = userCredits >= cost;
+                        const canGenerate = hasAction && hasCredits;
+
+                        return (
+                            <div className="flex flex-col gap-2 pt-1">
+                                {hasAction && (
+                                    <p className="text-center text-xs text-muted-foreground">
+                                        {hasCredits
+                                            ? `This will use ${cost} ${cost === 1 ? 'credit' : 'credits'}`
+                                            : 'Not enough credits'}
+                                    </p>
+                                )}
+                                <GenerateButton
+                                    disabled={!canGenerate}
+                                    loading={false}
+                                    onClick={() => {}}
+                                />
+                            </div>
+                        );
+                    })()}
+                </div>
             )}
         </div>
     );
