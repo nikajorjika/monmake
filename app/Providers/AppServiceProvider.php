@@ -6,6 +6,12 @@ use App\Contracts\ImageProcessorInterface;
 use App\Listeners\GrantStarterCredits;
 use App\Services\ApiImageProcessor;
 use App\Services\FakeImageProcessor;
+use App\Services\ImageProcessorFactory;
+use App\Services\Strategies\BackgroundStrategy;
+use App\Services\Strategies\EnhanceStrategy;
+use App\Services\Strategies\HeadshotStrategy;
+use App\Services\Strategies\MakeProStrategy;
+use App\Services\Strategies\OutfitStrategy;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Date;
@@ -25,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
             $apiKey = config('services.ai_provider.key');
 
             if (empty($apiKey)) {
-                return new FakeImageProcessor();
+                return new FakeImageProcessor;
             }
 
             return new ApiImageProcessor(
@@ -33,6 +39,13 @@ class AppServiceProvider extends ServiceProvider
                 apiUrl: config('services.ai_provider.url'),
             );
         });
+
+        // Strategy classes all receive the bound ImageProcessorInterface
+        foreach ([EnhanceStrategy::class, MakeProStrategy::class, HeadshotStrategy::class, BackgroundStrategy::class, OutfitStrategy::class] as $strategy) {
+            $this->app->bind($strategy);
+        }
+
+        $this->app->singleton(ImageProcessorFactory::class);
     }
 
     /**

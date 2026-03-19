@@ -9,7 +9,7 @@ enum ActionType: string
 
     public function label(): string
     {
-        return match($this) {
+        return match ($this) {
             self::Enhance => 'Enhance',
             self::MakeProfessional => 'Make Professional',
         };
@@ -17,7 +17,7 @@ enum ActionType: string
 
     public function creditCost(): int
     {
-        return match($this) {
+        return match ($this) {
             self::Enhance => 1,
             self::MakeProfessional => 2,
         };

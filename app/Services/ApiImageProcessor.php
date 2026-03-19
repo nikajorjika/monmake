@@ -35,13 +35,13 @@ class ApiImageProcessor implements ImageProcessorInterface
                 ->throw();
         } catch (RequestException $e) {
             throw new RuntimeException(
-                'AI provider request failed: ' . $e->response->status(),
+                'AI provider request failed: '.$e->response->status(),
                 previous: $e,
             );
         }
 
         $ext = pathinfo($localPath, PATHINFO_EXTENSION) ?: 'jpg';
-        $dest = tempnam(sys_get_temp_dir(), 'api_processed_') . ".{$ext}";
+        $dest = tempnam(sys_get_temp_dir(), 'api_processed_').".{$ext}";
 
         if (file_put_contents($dest, $response->body()) === false) {
             throw new RuntimeException('ApiImageProcessor: failed to write result to temp file.');

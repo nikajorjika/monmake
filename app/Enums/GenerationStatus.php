@@ -11,7 +11,7 @@ enum GenerationStatus: string
 
     public function isTerminal(): bool
     {
-        return match($this) {
+        return match ($this) {
             self::Completed, self::Failed => true,
             default => false,
         };

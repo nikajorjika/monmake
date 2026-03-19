@@ -18,7 +18,7 @@ class FakeImageProcessor implements ImageProcessorInterface
         }
 
         $ext = pathinfo($localPath, PATHINFO_EXTENSION);
-        $dest = tempnam(sys_get_temp_dir(), 'fake_processed_') . ".{$ext}";
+        $dest = tempnam(sys_get_temp_dir(), 'fake_processed_').".{$ext}";
 
         if (! copy($localPath, $dest)) {
             throw new RuntimeException('FakeImageProcessor: failed to copy source file.');

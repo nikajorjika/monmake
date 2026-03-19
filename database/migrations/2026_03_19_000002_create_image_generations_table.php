@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ActionType;
 use App\Enums\GenerationStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

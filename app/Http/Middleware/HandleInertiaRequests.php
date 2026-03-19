@@ -42,6 +42,11 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'tools' => config('tools'),
+            'creditPackages' => collect(config('credits.packages', []))
+                ->map(fn (array $p) => array_intersect_key($p, array_flip(['id', 'credits', 'price_cents', 'label'])))
+                ->values()
+                ->all(),
         ];
     }
 }

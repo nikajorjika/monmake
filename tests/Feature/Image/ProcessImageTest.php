@@ -1,9 +1,8 @@
 <?php
 
-use App\Enums\ActionType;
 use App\Enums\CreditDirection;
 use App\Enums\GenerationStatus;
-use App\Exceptions\InsufficientCreditsException;
+use App\Enums\ToolType;
 use App\Jobs\ProcessImageGeneration;
 use App\Models\CreditTransaction;
 use App\Models\ImageGeneration;
@@ -35,7 +34,7 @@ it('deducts credits and dispatches the job on a valid request', function () {
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'enhance'])
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'enhance'])
         ->assertStatus(202)
         ->assertJson(['status' => 'queued']);
 
@@ -48,7 +47,7 @@ it('inserts a debit credit transaction on success', function () {
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'enhance']);
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'enhance']);
 
     $tx = CreditTransaction::where('user_id', $user->id)
         ->where('direction', CreditDirection::Debit->value)
@@ -60,15 +59,15 @@ it('inserts a debit credit transaction on success', function () {
         ->and($tx->reference_id)->toBe($generation->id);
 });
 
-it('updates the generation with action_type and credits_used', function () {
+it('updates the generation with tool_type and credits_used', function () {
     $user = User::factory()->create(['credits' => 10]);
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'make_professional']);
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'make_professional']);
 
     $generation->refresh();
-    expect($generation->action_type)->toBe(ActionType::MakeProfessional)
+    expect($generation->tool_type)->toBe(ToolType::MakeProfessional)
         ->and($generation->credits_used)->toBe(2)
         ->and($generation->status)->toBe(GenerationStatus::Pending);
 });
@@ -78,7 +77,7 @@ it('deducts the correct cost for make_professional (2 credits)', function () {
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'make_professional'])
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'make_professional'])
         ->assertStatus(202);
 
     expect($user->fresh()->credits)->toBe(3);
@@ -91,7 +90,7 @@ it('returns 422 when the user has insufficient credits', function () {
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'enhance'])
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'enhance'])
         ->assertStatus(422)
         ->assertJson(['message' => 'Not enough credits.']);
 
@@ -104,31 +103,31 @@ it('does not create a credit transaction when credits are insufficient', functio
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'make_professional']);
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'make_professional']);
 
     expect(CreditTransaction::where('user_id', $user->id)->where('direction', 'debit')->count())->toBe(0);
 });
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
-it('returns 422 for a missing action_type', function () {
+it('returns 422 for a missing tool_type', function () {
     $user = User::factory()->create(['credits' => 10]);
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
         ->postJson("/image/{$generation->id}/process", [])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['action_type']);
+        ->assertJsonValidationErrors(['tool_type']);
 });
 
-it('returns 422 for an invalid action_type', function () {
+it('returns 422 for an invalid tool_type', function () {
     $user = User::factory()->create(['credits' => 10]);
     $generation = makeGeneration($user);
 
     $this->actingAs($user)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'fly_to_moon'])
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'fly_to_moon'])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['action_type']);
+        ->assertJsonValidationErrors(['tool_type']);
 });
 
 it('returns 403 when the generation belongs to a different user', function () {
@@ -137,7 +136,7 @@ it('returns 403 when the generation belongs to a different user', function () {
     $generation = makeGeneration($owner);
 
     $this->actingAs($other)
-        ->postJson("/image/{$generation->id}/process", ['action_type' => 'enhance'])
+        ->postJson("/image/{$generation->id}/process", ['tool_type' => 'enhance'])
         ->assertStatus(403);
 });
 
@@ -145,6 +144,34 @@ it('returns 401 for unauthenticated requests', function () {
     $user = User::factory()->create(['credits' => 10]);
     $generation = makeGeneration($user);
 
-    $this->postJson("/image/{$generation->id}/process", ['action_type' => 'enhance'])
+    $this->postJson("/image/{$generation->id}/process", ['tool_type' => 'enhance'])
         ->assertStatus(401);
+});
+
+it('stores metadata for background tool type', function () {
+    $user = User::factory()->create(['credits' => 10]);
+    $generation = makeGeneration($user);
+
+    $this->actingAs($user)
+        ->postJson("/image/{$generation->id}/process", [
+            'tool_type' => 'background',
+            'metadata' => ['background_type' => 'studio'],
+        ])
+        ->assertStatus(202);
+
+    $generation->refresh();
+    expect($generation->metadata)->toBe(['background_type' => 'studio']);
+});
+
+it('returns 422 for an invalid background_type', function () {
+    $user = User::factory()->create(['credits' => 10]);
+    $generation = makeGeneration($user);
+
+    $this->actingAs($user)
+        ->postJson("/image/{$generation->id}/process", [
+            'tool_type' => 'background',
+            'metadata' => ['background_type' => 'space_station'],
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['metadata.background_type']);
 });

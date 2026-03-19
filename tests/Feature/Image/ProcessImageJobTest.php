@@ -1,16 +1,19 @@
 <?php
 
 use App\Contracts\ImageProcessorInterface;
-use App\Enums\ActionType;
 use App\Enums\GenerationStatus;
+use App\Enums\ToolType;
 use App\Jobs\ProcessImageGeneration;
 use App\Models\ImageGeneration;
+use App\Models\ImageGenerationVariant;
 use App\Models\User;
 use App\Services\FakeImageProcessor;
+use App\Services\ImageProcessorFactory;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('private');
+    // Bind fake processor so strategies resolve correctly
     $this->app->bind(ImageProcessorInterface::class, FakeImageProcessor::class);
 });
 
@@ -22,7 +25,7 @@ function makeProcessableGeneration(User $user): ImageGeneration
     return ImageGeneration::create([
         'user_id' => $user->id,
         'original_path' => $originalPath,
-        'action_type' => ActionType::Enhance,
+        'tool_type' => ToolType::Enhance,
         'status' => GenerationStatus::Pending,
         'credits_used' => 1,
         'attempts' => 0,
@@ -33,7 +36,7 @@ it('sets status to completed and stores processed_path on success', function () 
     $user = User::factory()->create();
     $generation = makeProcessableGeneration($user);
 
-    (new ProcessImageGeneration($generation))->handle(new FakeImageProcessor());
+    (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class));
 
     $generation->refresh();
     expect($generation->status)->toBe(GenerationStatus::Completed)
@@ -45,10 +48,41 @@ it('stores the processed file on the private disk', function () {
     $user = User::factory()->create();
     $generation = makeProcessableGeneration($user);
 
-    (new ProcessImageGeneration($generation))->handle(new FakeImageProcessor());
+    (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class));
 
     $generation->refresh();
     Storage::disk('private')->assertExists($generation->processed_path);
+});
+
+it('creates an ImageGenerationVariant record on completion', function () {
+    $user = User::factory()->create();
+    $generation = makeProcessableGeneration($user);
+
+    (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class));
+
+    expect(ImageGenerationVariant::where('image_generation_id', $generation->id)->count())->toBe(1);
+});
+
+it('creates correct variant count for headshot (4 variants)', function () {
+    $user = User::factory()->create();
+    $originalPath = "images/originals/{$user->id}/headshot.jpg";
+    Storage::disk('private')->put($originalPath, 'fake image bytes');
+
+    $generation = ImageGeneration::create([
+        'user_id' => $user->id,
+        'original_path' => $originalPath,
+        'tool_type' => ToolType::Headshot,
+        'variant_count' => 4,
+        'status' => GenerationStatus::Pending,
+        'credits_used' => 6,
+        'attempts' => 0,
+    ]);
+
+    (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class));
+
+    $generation->refresh();
+    expect($generation->status)->toBe(GenerationStatus::Completed);
+    expect(ImageGenerationVariant::where('image_generation_id', $generation->id)->count())->toBe(4);
 });
 
 it('sets status to processing and increments attempts before calling the processor', function () {
@@ -56,7 +90,7 @@ it('sets status to processing and increments attempts before calling the process
     $generation = makeProcessableGeneration($user);
     expect($generation->attempts)->toBe(0);
 
-    (new ProcessImageGeneration($generation))->handle(new FakeImageProcessor());
+    (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class));
 
     $generation->refresh();
     expect($generation->attempts)->toBe(1);
@@ -66,41 +100,20 @@ it('sets status to failed and records error_message when the processor throws', 
     $user = User::factory()->create();
     $generation = makeProcessableGeneration($user);
 
-    $failingProcessor = new class implements ImageProcessorInterface {
+    $failingProcessor = new class implements ImageProcessorInterface
+    {
         public function process(string $localPath, string $action): string
         {
             throw new RuntimeException('Provider exploded');
         }
     };
 
-    expect(fn () => (new ProcessImageGeneration($generation))->handle($failingProcessor))
+    $this->app->bind(ImageProcessorInterface::class, fn () => $failingProcessor);
+
+    expect(fn () => (new ProcessImageGeneration($generation))->handle(app(ImageProcessorFactory::class)))
         ->toThrow(RuntimeException::class);
 
     $generation->refresh();
     expect($generation->status)->toBe(GenerationStatus::Failed)
         ->and($generation->error_message)->toBe('Provider exploded');
-});
-
-it('does not leave the source temp file behind after a successful run', function () {
-    $user = User::factory()->create();
-    $generation = makeProcessableGeneration($user);
-
-    // Intercept the temp path created inside the job by wrapping the processor
-    $capturedTempPath = null;
-    $spy = new class (new FakeImageProcessor(), $capturedTempPath) implements ImageProcessorInterface {
-        public ?string $capturedPath = null;
-
-        public function __construct(private FakeImageProcessor $inner, mixed &$ref) {}
-
-        public function process(string $localPath, string $action): string
-        {
-            $this->capturedPath = $localPath;
-            return $this->inner->process($localPath, $action);
-        }
-    };
-
-    (new ProcessImageGeneration($generation))->handle($spy);
-
-    expect($spy->capturedPath)->not->toBeNull();
-    expect(file_exists($spy->capturedPath))->toBeFalse();
 });

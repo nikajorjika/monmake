@@ -40,7 +40,7 @@ export async function uploadImage(file: File): Promise<{ generation_id: string }
 
 export async function getGenerationStatus(
     generationId: string,
-): Promise<{ status: string; processed_path: string | null }> {
+): Promise<{ status: string; processed_path: string | null; variant_count: number }> {
     const response = await fetch(`/image/${generationId}/status`, {
         headers: {
             'X-XSRF-TOKEN': getCsrfToken(),
@@ -55,7 +55,11 @@ export async function getGenerationStatus(
     return response.json();
 }
 
-export async function processGeneration(generationId: string, actionType: string): Promise<void> {
+export async function processGeneration(
+    generationId: string,
+    toolType: string,
+    metadata?: Record<string, string | null>,
+): Promise<void> {
     const response = await fetch(`/image/${generationId}/process`, {
         method: 'POST',
         headers: {
@@ -63,7 +67,7 @@ export async function processGeneration(generationId: string, actionType: string
             'X-XSRF-TOKEN': getCsrfToken(),
             Accept: 'application/json',
         },
-        body: JSON.stringify({ action_type: actionType }),
+        body: JSON.stringify({ tool_type: toolType, metadata }),
     });
 
     if (!response.ok) {
@@ -72,4 +76,26 @@ export async function processGeneration(generationId: string, actionType: string
             (data.message as string | undefined) ?? 'Failed to start processing. Please try again.';
         throw new ApiError(response.status, message);
     }
+}
+
+export async function initiateCheckout(packageId: string): Promise<{ checkout_url: string }> {
+    const response = await fetch('/billing/checkout', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-XSRF-TOKEN': getCsrfToken(),
+            Accept: 'application/json',
+        },
+        body: JSON.stringify({ package_id: packageId }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const message =
+            (data.message as string | undefined) ?? 'Failed to start checkout. Please try again.';
+        throw new ApiError(response.status, message);
+    }
+
+    return data as { checkout_url: string };
 }

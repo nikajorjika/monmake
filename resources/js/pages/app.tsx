@@ -1,125 +1,185 @@
 import { router } from '@inertiajs/react';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check, Image as ImageIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { AppShell } from '@/components/AppShell';
+import { BackgroundPicker } from '@/components/BackgroundPicker';
 import { GenerateButton } from '@/components/GenerateButton';
 import { HeroCanvas } from '@/components/HeroCanvas';
 import { ProcessingState } from '@/components/ProcessingState';
 import { ResultFrame } from '@/components/ResultFrame';
+import { ToolSelector, type ToolConfig } from '@/components/ToolSelector';
 import { UploadSurface } from '@/components/UploadSurface';
 import { ApiError, getGenerationStatus, processGeneration, uploadImage } from '@/lib/api';
 import { login, register } from '@/routes';
-
-type ActionType = 'enhance' | 'make_professional';
-
-const ACTIONS: { action: ActionType; label: string; description: string; cost: number }[] = [
-    {
-        action: 'enhance',
-        label: 'Enhance',
-        description: 'Sharpen, brighten, and clean up your image',
-        cost: 1,
-    },
-    {
-        action: 'make_professional',
-        label: 'Make Professional',
-        description: 'Transform into a polished, professional portrait',
-        cost: 2,
-    },
-];
 
 const MAX_NETWORK_ERRORS = 5;
 
 // ─── Screen state machine ────────────────────────────────────────────────────
 type ScreenState = 'idle' | 'uploading' | 'ready' | 'processing' | 'result' | 'error';
 
-// ─── Before/After placeholder ─────────────────────────────────────────────────
-function BeforeAfterPlaceholder() {
+// ─── Step indicator ───────────────────────────────────────────────────────────
+type StepNumber = 1 | 2 | 3;
+
+function StepIndicator({ currentStep }: { currentStep: StepNumber | 'done' }) {
+    const steps: { n: StepNumber; label: string }[] = [
+        { n: 1, label: 'Upload' },
+        { n: 2, label: 'Choose' },
+        { n: 3, label: 'Generate' },
+    ];
+
     return (
-        <div className="hidden lg:flex h-full min-h-[420px] overflow-hidden rounded-3xl">
-            {/* Before half */}
-            <div className="relative flex flex-1 flex-col justify-end bg-[#0e0e18] p-5"
-                style={{
-                    backgroundImage: 'radial-gradient(ellipse at 30% 40%, oklch(0.25 0.04 260 / 0.4) 0%, transparent 70%)',
-                }}>
-                <div
-                    className="absolute inset-0 opacity-[0.03]"
-                    style={{
-                        backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-                    }}
-                />
-                <span className="relative text-xs font-medium tracking-widest text-muted-foreground/50 uppercase">
-                    Before
-                </span>
-            </div>
+        <div className="flex items-center">
+            {steps.map(({ n, label }, idx) => {
+                const isDone =
+                    currentStep === 'done' ||
+                    (typeof currentStep === 'number' && currentStep > n);
+                const isActive = currentStep !== 'done' && currentStep === n;
 
-            {/* Divider */}
-            <div className="relative flex w-px flex-col items-center justify-center bg-border/30">
-                <div className="flex size-7 items-center justify-center rounded-full border border-border/60 bg-[#111118] shadow-md">
-                    <ArrowRight className="size-3.5 text-muted-foreground" />
-                </div>
-            </div>
-
-            {/* After half */}
-            <div className="relative flex flex-1 flex-col justify-end p-5"
-                style={{
-                    background: 'linear-gradient(135deg, #0e0e18 0%, #0f1220 60%, #0e1118 100%)',
-                    backgroundImage: `radial-gradient(ellipse at 70% 40%, oklch(0.35 0.12 245 / 0.25) 0%, transparent 65%), url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-                }}>
-                {/* Subtle glow orb */}
-                <div className="absolute right-8 top-12 size-32 rounded-full bg-app-accent/10 blur-3xl" />
-                <span className="relative text-xs font-medium tracking-widest text-app-accent/60 uppercase">
-                    After
-                </span>
-            </div>
+                return (
+                    <div key={n} className="flex items-center">
+                        <div className="flex flex-col items-center gap-1.5">
+                            <div
+                                className={cn(
+                                    'flex size-7 items-center justify-center rounded-full border text-xs font-medium transition-all duration-200',
+                                    isDone &&
+                                        'border-app-accent/40 bg-app-accent/10 text-app-accent',
+                                    isActive &&
+                                        'border-app-accent bg-app-accent/15 text-app-accent shadow-[0_0_12px_-2px_oklch(0.67_0.19_245_/_0.4)]',
+                                    !isDone &&
+                                        !isActive &&
+                                        'border-border/40 bg-surface-2 text-muted-foreground/40',
+                                )}
+                            >
+                                {isDone ? <Check className="size-3" /> : n}
+                            </div>
+                            <span
+                                className={cn(
+                                    'text-[10px] tracking-wide',
+                                    isActive
+                                        ? 'text-app-accent'
+                                        : isDone
+                                          ? 'text-muted-foreground/60'
+                                          : 'text-muted-foreground/30',
+                                )}
+                            >
+                                {label}
+                            </span>
+                        </div>
+                        {idx < steps.length - 1 && (
+                            <div
+                                className={cn(
+                                    'mx-3 mb-4 h-px w-8 transition-all duration-200',
+                                    isDone ? 'bg-app-accent/30' : 'bg-border/30',
+                                )}
+                            />
+                        )}
+                    </div>
+                );
+            })}
         </div>
     );
 }
 
-// ─── Action tab ───────────────────────────────────────────────────────────────
-type ActionTabProps = {
-    action: ActionType;
-    label: string;
-    selected: boolean;
-    onSelect: (action: ActionType) => void;
-    disabled?: boolean;
+// ─── Preview panel ────────────────────────────────────────────────────────────
+type PreviewPanelProps = {
+    originalUrl: string | null;
+    resultUrl: string | null;
+    screenState: ScreenState;
+    onRemove: () => void;
 };
 
-function ActionTab({ action, label, selected, onSelect, disabled = false }: ActionTabProps) {
-    return (
-        <button
-            type="button"
-            disabled={disabled}
-            onClick={() => !disabled && onSelect(action)}
-            className={cn(
-                'flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-all duration-150',
-                selected
-                    ? 'border-app-accent/40 bg-app-accent/15 text-app-accent'
-                    : 'border-transparent text-muted-foreground hover:text-foreground',
-                disabled && 'cursor-default opacity-50',
-            )}
-        >
-            {label}
-        </button>
-    );
-}
+function PreviewPanel({ originalUrl, resultUrl, screenState, onRemove }: PreviewPanelProps) {
+    const isResultState = screenState === 'result';
+    const hasAfterImage = isResultState && !!resultUrl;
+    const [showAfter, setShowAfter] = useState(false);
 
-// ─── Thumbnail placeholder ─────────────────────────────────────────────────────
-function ThumbnailPlaceholder({ label, accent = false }: { label: string; accent?: boolean }) {
+    // Auto-show "After" when entering result state
+    useEffect(() => {
+        if (hasAfterImage) setShowAfter(true);
+        else setShowAfter(false);
+    }, [hasAfterImage]);
+
+    if (!originalUrl) {
+        return (
+            <div
+                className="hidden lg:flex h-full min-h-[420px] flex-col items-center justify-center gap-4 rounded-3xl border border-border/30 bg-surface-2/50"
+                style={{
+                    backgroundImage:
+                        'radial-gradient(ellipse at 30% 40%, oklch(0.25 0.04 260 / 0.3) 0%, transparent 70%)',
+                }}
+            >
+                <div className="flex items-center justify-center rounded-2xl border border-border/40 bg-surface-2 p-5">
+                    <ImageIcon className="size-8 text-muted-foreground/30" />
+                </div>
+                <p className="px-6 text-center text-xs text-muted-foreground/40">
+                    Upload an image to see a preview
+                </p>
+            </div>
+        );
+    }
+
+    const displayUrl = hasAfterImage ? (showAfter ? resultUrl : originalUrl) : originalUrl;
+
     return (
-        <div className={cn(
-            'flex h-10 w-14 flex-shrink-0 items-end justify-start overflow-hidden rounded-lg border p-1',
-            accent
-                ? 'border-app-accent/30 bg-app-accent/10'
-                : 'border-border/50 bg-surface-2',
-        )}>
-            <span className={cn(
-                'text-[0.55rem] font-medium uppercase tracking-wider',
-                accent ? 'text-app-accent/70' : 'text-muted-foreground/60',
-            )}>
-                {label}
-            </span>
+        <div className="hidden lg:flex h-full min-h-[420px] flex-col overflow-hidden rounded-3xl border border-border/30 bg-surface-2">
+            {/* Before/After toggle — only when result has a single image */}
+            {hasAfterImage && (
+                <div className="flex gap-1 p-3">
+                    <button
+                        type="button"
+                        onClick={() => setShowAfter(false)}
+                        className={cn(
+                            'rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150',
+                            !showAfter
+                                ? 'border border-border/60 bg-surface-2 text-foreground/80'
+                                : 'text-muted-foreground/50 hover:text-muted-foreground',
+                        )}
+                    >
+                        Before
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowAfter(true)}
+                        className={cn(
+                            'rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150',
+                            showAfter
+                                ? 'border border-app-accent/30 bg-app-accent/10 text-app-accent'
+                                : 'text-muted-foreground/50 hover:text-muted-foreground',
+                        )}
+                    >
+                        After
+                    </button>
+                </div>
+            )}
+
+            {/* Image */}
+            <div className="relative flex-1">
+                <img
+                    src={displayUrl!}
+                    alt={hasAfterImage && showAfter ? 'Result' : 'Original'}
+                    className="absolute inset-0 size-full object-cover transition-opacity duration-200"
+                />
+                {!isResultState && (
+                    <span className="absolute bottom-3 left-3 rounded-md bg-background/70 px-2 py-1 text-[10px] font-medium uppercase tracking-widest text-muted-foreground/70 backdrop-blur-sm">
+                        Before
+                    </span>
+                )}
+            </div>
+
+            {/* Remove button — only before result */}
+            {!isResultState && (
+                <div className="flex items-center justify-end p-3">
+                    <button
+                        type="button"
+                        onClick={onRemove}
+                        className="rounded-lg px-3 py-1.5 text-xs text-muted-foreground/50 transition-colors hover:text-muted-foreground"
+                    >
+                        Remove
+                    </button>
+                </div>
+            )}
         </div>
     );
 }
@@ -162,17 +222,43 @@ function GuestCallToAction() {
 
 // ─── Authenticated tool ───────────────────────────────────────────────────────
 function AuthenticatedTool() {
-    const { auth } = usePage().props;
+    const { auth, tools: toolsConfig } = usePage<{
+        auth: { user: { credits: number } | null };
+        tools: Record<string, { cost: number; variants: number; label: string; description: string }>;
+    }>().props;
+
     const userCredits: number = auth?.user?.credits ?? 0;
+
+    const TOOLS: ToolConfig[] = Object.entries(toolsConfig ?? {}).map(([id, cfg]) => ({
+        id,
+        label: cfg.label,
+        description: cfg.description,
+        cost: cfg.cost,
+        variants: cfg.variants,
+    }));
 
     const [screenState, setScreenState] = useState<ScreenState>('idle');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [originalUrl, setOriginalUrl] = useState<string | null>(null);
     const [generationId, setGenerationId] = useState<string | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
-    const [selectedAction, setSelectedAction] = useState<ActionType | null>(null);
+    const [selectedTool, setSelectedTool] = useState<string | null>(null);
+    const [selectedBackground, setSelectedBackground] = useState<string | null>(null);
     const [processError, setProcessError] = useState<string | null>(null);
+    const [variantCount, setVariantCount] = useState<number>(1);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const networkErrorCount = useRef(0);
+
+    // Stable object URL for the selected file
+    useEffect(() => {
+        if (!selectedFile) {
+            setOriginalUrl(null);
+            return;
+        }
+        const url = URL.createObjectURL(selectedFile);
+        setOriginalUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [selectedFile]);
 
     // ─── Polling ────────────────────────────────────────────────────────────
     useEffect(() => {
@@ -194,6 +280,7 @@ function AuthenticatedTool() {
 
                 if (data.status === 'completed') {
                     clearPolling();
+                    setVariantCount(data.variant_count ?? 1);
                     router.reload({ only: ['auth'] });
                     setScreenState('result');
                 } else if (data.status === 'failed') {
@@ -219,11 +306,17 @@ function AuthenticatedTool() {
 
     // ─── Handlers ───────────────────────────────────────────────────────────
     async function handleGenerate() {
-        if (!generationId || !selectedAction) return;
+        if (!generationId || !selectedTool) return;
         setProcessError(null);
         setScreenState('processing');
+
+        const metadata: Record<string, string | null> | undefined =
+            selectedTool === 'background' && selectedBackground
+                ? { background_type: selectedBackground }
+                : undefined;
+
         try {
-            await processGeneration(generationId, selectedAction);
+            await processGeneration(generationId, selectedTool, metadata);
         } catch (err) {
             const message =
                 err instanceof ApiError ? err.message : 'Something went wrong. Please try again.';
@@ -237,7 +330,8 @@ function AuthenticatedTool() {
             setSelectedFile(null);
             setGenerationId(null);
             setUploadError(null);
-            setSelectedAction(null);
+            setSelectedTool(null);
+            setSelectedBackground(null);
             setScreenState('idle');
             return;
         }
@@ -252,9 +346,7 @@ function AuthenticatedTool() {
             setScreenState('ready');
         } catch (err) {
             const message =
-                err instanceof ApiError
-                    ? err.message
-                    : 'Upload failed. Please try again.';
+                err instanceof ApiError ? err.message : 'Upload failed. Please try again.';
             setUploadError(message);
             setSelectedFile(null);
             setScreenState('idle');
@@ -265,112 +357,157 @@ function AuthenticatedTool() {
         setScreenState('idle');
         setSelectedFile(null);
         setGenerationId(null);
-        setSelectedAction(null);
+        setSelectedTool(null);
+        setSelectedBackground(null);
         setUploadError(null);
         setProcessError(null);
+        setVariantCount(1);
     }
 
-    // ─── Full-screen transient states ────────────────────────────────────────
+    async function handleTryAnother() {
+        if (!selectedFile) return handleStartOver();
+        setSelectedTool(null);
+        setSelectedBackground(null);
+        setProcessError(null);
+        setVariantCount(1);
+        setScreenState('uploading');
+
+        try {
+            const { generation_id } = await uploadImage(selectedFile);
+            setGenerationId(generation_id);
+            setScreenState('ready');
+        } catch {
+            setProcessError('Upload failed. Please try again.');
+            setScreenState('error');
+        }
+    }
+
+    function handleSelectTool(toolId: string) {
+        setSelectedTool(toolId);
+        if (toolId !== 'background') {
+            setSelectedBackground(null);
+        }
+    }
+
+    // ─── Processing: keep full-screen ───────────────────────────────────────
     if (screenState === 'processing') {
         return <ProcessingState file={selectedFile} />;
     }
 
-    if (screenState === 'result' && generationId) {
-        return <ResultFrame generationId={generationId} onStartOver={handleStartOver} />;
-    }
-
-    if (screenState === 'error') {
-        return (
-            <div className="animate-in fade-in duration-200 flex flex-col items-center gap-6 py-4">
-                <div className="flex flex-col items-center gap-2 text-center">
-                    <p className="text-sm font-medium text-foreground/70">Something went wrong.</p>
-                    <p className="text-xs text-muted-foreground">
-                        {processError ?? 'Your credits have not been refunded.'}
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={handleStartOver}
-                    className="rounded-2xl border border-border/50 bg-surface-2 px-5 py-2.5 text-sm text-muted-foreground transition-all duration-200 hover:border-border hover:text-foreground"
-                >
-                    Try again
-                </button>
-            </div>
-        );
-    }
-
-    // ─── Two-column layout ───────────────────────────────────────────────────
+    // ─── Derived state ───────────────────────────────────────────────────────
     const isUploading = screenState === 'uploading';
     const isReady = screenState === 'ready';
-    const actionMeta = ACTIONS.find((a) => a.action === selectedAction);
-    const cost = actionMeta?.cost ?? 0;
-    const hasAction = selectedAction !== null;
+    const isResult = screenState === 'result' && generationId !== null;
+    const isError = screenState === 'error';
+    const toolMeta = TOOLS.find((t) => t.id === selectedTool);
+    const cost = toolMeta?.cost ?? 0;
+    const hasTool = selectedTool !== null;
     const hasCredits = userCredits >= cost;
-    const canGenerate = isReady && hasAction && hasCredits;
+    const needsBackground = selectedTool === 'background' && selectedBackground === null;
+    const canGenerate = isReady && hasTool && hasCredits && !needsBackground;
+
+    const currentStep: StepNumber | 'done' =
+        isResult || isError ? 'done' : isReady && hasTool ? 3 : isReady ? 2 : 1;
 
     return (
-        <div className="animate-in fade-in duration-200 grid w-full grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Left — before/after placeholder */}
-            <BeforeAfterPlaceholder />
+        <div className="animate-in fade-in duration-200 flex w-full flex-col gap-6">
+            {/* Step indicator */}
+            <StepIndicator currentStep={currentStep} />
 
-            {/* Right — action card */}
-            <div className="flex flex-col gap-5 rounded-3xl border border-border/50 bg-surface-2 p-6">
-                {/* Action tabs */}
-                <div className="flex gap-2">
-                    {ACTIONS.map((a) => (
-                        <ActionTab
-                            key={a.action}
-                            action={a.action}
-                            label={a.label}
-                            selected={selectedAction === a.action}
-                            onSelect={setSelectedAction}
-                            disabled={!isReady}
-                        />
-                    ))}
-                </div>
-
-                {/* Thumbnail demo row + description */}
-                <div className="flex items-center gap-3">
-                    <ThumbnailPlaceholder label="Before" />
-                    <ArrowRight className="size-3.5 flex-shrink-0 text-muted-foreground/50" />
-                    <ThumbnailPlaceholder label="After" accent />
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                        {actionMeta?.description ?? 'Select an action above'}
-                    </p>
-                </div>
-
-                {/* Upload surface (compact) */}
-                <UploadSurface
-                    file={selectedFile}
-                    onFileChange={handleFileChange}
-                    uploading={isUploading}
-                    compact
+            {/* Two-column layout */}
+            <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-2">
+                {/* Left: preview panel */}
+                <PreviewPanel
+                    originalUrl={originalUrl}
+                    resultUrl={isResult && variantCount === 1 ? `/image/${generationId}/result` : null}
+                    screenState={screenState}
+                    onRemove={() => handleFileChange(null)}
                 />
 
-                {/* Errors */}
-                {(uploadError ?? processError) && (
-                    <p className="text-center text-xs text-destructive-foreground">
-                        {uploadError ?? processError}
-                    </p>
-                )}
-
-                {/* Generate */}
-                {isReady && (
-                    <div className="flex flex-col gap-2">
-                        {hasAction && (
-                            <p className="text-center text-xs text-muted-foreground">
-                                {hasCredits
-                                    ? `This will use ${cost} ${cost === 1 ? 'credit' : 'credits'}`
-                                    : 'Not enough credits'}
-                            </p>
-                        )}
-                        <GenerateButton
-                            disabled={!canGenerate}
-                            loading={false}
-                            onClick={handleGenerate}
+                {/* Right: action card */}
+                <div className="flex flex-col gap-5 rounded-3xl border border-border/50 bg-surface-2 p-6">
+                    {isResult ? (
+                        <ResultFrame
+                            generationId={generationId!}
+                            variantCount={variantCount}
+                            onStartOver={handleStartOver}
+                            onTryAnother={handleTryAnother}
                         />
-                    </div>
-                )}
+                    ) : isError ? (
+                        <div className="flex flex-col items-center gap-6 py-4">
+                            <div className="flex flex-col items-center gap-2 text-center">
+                                <p className="text-sm font-medium text-foreground/70">
+                                    Something went wrong.
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    {processError ?? 'Your credits have not been refunded.'}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleStartOver}
+                                className="rounded-2xl border border-border/50 bg-surface-2 px-5 py-2.5 text-sm text-muted-foreground transition-all duration-200 hover:border-border hover:text-foreground"
+                            >
+                                Try again
+                            </button>
+                        </div>
+                    ) : isUploading || screenState === 'idle' ? (
+                        /* Step 1: Full upload zone */
+                        <>
+                            <UploadSurface
+                                file={selectedFile}
+                                onFileChange={handleFileChange}
+                                uploading={isUploading}
+                            />
+                            {uploadError && (
+                                <p className="text-center text-xs text-destructive-foreground">
+                                    {uploadError}
+                                </p>
+                            )}
+                        </>
+                    ) : (
+                        /* Step 2 / 3: Tool selection + generate */
+                        <>
+                            <ToolSelector
+                                tools={TOOLS}
+                                selected={selectedTool}
+                                onSelect={handleSelectTool}
+                                disabled={false}
+                            />
+
+                            {selectedTool === 'background' && (
+                                <BackgroundPicker
+                                    selected={selectedBackground}
+                                    onSelect={setSelectedBackground}
+                                    disabled={false}
+                                />
+                            )}
+
+                            {processError && (
+                                <p className="text-center text-xs text-destructive-foreground">
+                                    {processError}
+                                </p>
+                            )}
+
+                            <div className="flex flex-col gap-2 pt-1">
+                                {hasTool && (
+                                    <p className="text-center text-xs text-muted-foreground">
+                                        {!hasCredits
+                                            ? 'Not enough credits'
+                                            : needsBackground
+                                              ? 'Select a background style above'
+                                              : `This will use ${cost} ${cost === 1 ? 'credit' : 'credits'}`}
+                                    </p>
+                                )}
+                                <GenerateButton
+                                    disabled={!canGenerate}
+                                    loading={false}
+                                    onClick={handleGenerate}
+                                />
+                            </div>
+                        </>
+                    )}
+                </div>
             </div>
         </div>
     );
@@ -383,11 +520,22 @@ export default function App() {
 
     return (
         <>
-            <Head title="AI Image Enhancer" />
+            <Head title="AI Image Studio" />
             <AppShell>
-                <HeroCanvas>
-                    {isAuthenticated ? <AuthenticatedTool /> : <GuestCallToAction />}
-                </HeroCanvas>
+                {isAuthenticated ? (
+                    <main className="flex min-h-[calc(100vh-4rem)] flex-col items-start px-4 pt-10 pb-16 sm:px-6">
+                        <div className="flex w-full max-w-6xl flex-col gap-6 mx-auto">
+                            <h2 className="text-lg font-light tracking-wide text-foreground/70">
+                                AI Image Studio
+                            </h2>
+                            <AuthenticatedTool />
+                        </div>
+                    </main>
+                ) : (
+                    <HeroCanvas>
+                        <GuestCallToAction />
+                    </HeroCanvas>
+                )}
             </AppShell>
         </>
     );

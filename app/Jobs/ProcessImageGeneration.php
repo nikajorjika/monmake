@@ -2,14 +2,14 @@
 
 namespace App\Jobs;
 
-use App\Contracts\ImageProcessorInterface;
 use App\Enums\GenerationStatus;
 use App\Models\ImageGeneration;
+use App\Models\ImageGenerationVariant;
+use App\Services\ImageProcessorFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Throwable;
 
 class ProcessImageGeneration implements ShouldQueue
@@ -18,35 +18,66 @@ class ProcessImageGeneration implements ShouldQueue
 
     public function __construct(public readonly ImageGeneration $generation) {}
 
-    public function handle(ImageProcessorInterface $processor): void
+    public function handle(ImageProcessorFactory $factory): void
     {
         $this->generation->update([
             'status' => GenerationStatus::Processing,
             'attempts' => $this->generation->attempts + 1,
         ]);
 
-        $tempSource = null;
-        $tempResult = null;
+        $tempResults = [];
 
         try {
-            // Write original from storage to a local temp file for the processor
-            $originalContents = Storage::disk('private')->get($this->generation->original_path);
-            $ext = pathinfo($this->generation->original_path, PATHINFO_EXTENSION) ?: 'jpg';
-            $tempSource = tempnam(sys_get_temp_dir(), 'img_src_') . ".{$ext}";
-            file_put_contents($tempSource, $originalContents);
+            $toolType = $this->generation->effectiveToolType();
+            $strategy = $factory->make($toolType);
 
-            // Run the AI transformation
-            $tempResult = $processor->process($tempSource, $this->generation->action_type->value);
+            $tempResults = $strategy->process($this->generation);
 
-            // Store the result at the canonical processed path
-            $ulid = (string) Str::ulid();
-            $processedPath = "images/processed/{$this->generation->user_id}/{$ulid}.{$ext}";
-            Storage::disk('private')->put($processedPath, file_get_contents($tempResult));
+            $ext = strtolower(pathinfo($this->generation->original_path, PATHINFO_EXTENSION)) ?: 'jpg';
+            $userId = $this->generation->user_id;
+            $generationId = $this->generation->id;
+            $variantCount = count($tempResults);
 
-            $this->generation->update([
-                'status' => GenerationStatus::Completed,
-                'processed_path' => $processedPath,
-            ]);
+            if ($variantCount === 1) {
+                // Single-output: keep backwards-compatible processed_path on the generation
+                $processedPath = "images/processed/{$userId}/{$generationId}.{$ext}";
+                Storage::disk('private')->put($processedPath, file_get_contents($tempResults[0]));
+
+                ImageGenerationVariant::create([
+                    'image_generation_id' => $generationId,
+                    'processed_path' => $processedPath,
+                    'sort_order' => 0,
+                ]);
+
+                $this->generation->update([
+                    'status' => GenerationStatus::Completed,
+                    'processed_path' => $processedPath,
+                    'variant_count' => 1,
+                ]);
+            } else {
+                // Multi-output: store each variant
+                $resultExt = strtolower(pathinfo($tempResults[0], PATHINFO_EXTENSION)) ?: $ext;
+                $variants = [];
+
+                foreach ($tempResults as $i => $tempPath) {
+                    $variantExt = strtolower(pathinfo($tempPath, PATHINFO_EXTENSION)) ?: $resultExt;
+                    $processedPath = "images/processed/{$userId}/{$generationId}/variant_{$i}.{$variantExt}";
+                    Storage::disk('private')->put($processedPath, file_get_contents($tempPath));
+                    $variants[] = $processedPath;
+
+                    ImageGenerationVariant::create([
+                        'image_generation_id' => $generationId,
+                        'processed_path' => $processedPath,
+                        'sort_order' => $i,
+                    ]);
+                }
+
+                $this->generation->update([
+                    'status' => GenerationStatus::Completed,
+                    'processed_path' => $variants[0], // First variant as primary
+                    'variant_count' => $variantCount,
+                ]);
+            }
         } catch (Throwable $e) {
             Log::error('ProcessImageGeneration failed', [
                 'generation_id' => $this->generation->id,
@@ -60,19 +91,16 @@ class ProcessImageGeneration implements ShouldQueue
 
             throw $e;
         } finally {
-            if ($tempSource && file_exists($tempSource)) {
-                @unlink($tempSource);
-            }
-            if ($tempResult && file_exists($tempResult)) {
-                @unlink($tempResult);
+            foreach ($tempResults as $tempPath) {
+                if ($tempPath && file_exists($tempPath)) {
+                    @unlink($tempPath);
+                }
             }
         }
     }
 
     public function failed(Throwable $e): void
     {
-        // Only update if the job failed before handle() could set status=failed
-        // (e.g. job deserialization failure or queue-level failure)
         if ($this->generation->status !== GenerationStatus::Failed) {
             $this->generation->update([
                 'status' => GenerationStatus::Failed,
