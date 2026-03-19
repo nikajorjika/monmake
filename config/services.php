@@ -14,6 +14,11 @@ return [
     |
     */
 
+    'ai_provider' => [
+        'key' => env('AI_PROVIDER_KEY'),
+        'url' => env('AI_PROVIDER_URL'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

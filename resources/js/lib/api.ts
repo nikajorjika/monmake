@@ -37,3 +37,22 @@ export async function uploadImage(file: File): Promise<{ generation_id: string }
 
     return data as { generation_id: string };
 }
+
+export async function processGeneration(generationId: string, actionType: string): Promise<void> {
+    const response = await fetch(`/image/${generationId}/process`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-XSRF-TOKEN': getCsrfToken(),
+            Accept: 'application/json',
+        },
+        body: JSON.stringify({ action_type: actionType }),
+    });
+
+    if (!response.ok) {
+        const data = await response.json();
+        const message =
+            (data.message as string | undefined) ?? 'Failed to start processing. Please try again.';
+        throw new ApiError(response.status, message);
+    }
+}

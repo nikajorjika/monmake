@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Contracts\ImageProcessorInterface;
 use App\Listeners\GrantStarterCredits;
+use App\Services\ApiImageProcessor;
+use App\Services\FakeImageProcessor;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Date;
@@ -18,7 +21,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ImageProcessorInterface::class, function () {
+            $apiKey = config('services.ai_provider.key');
+
+            if (empty($apiKey)) {
+                return new FakeImageProcessor();
+            }
+
+            return new ApiImageProcessor(
+                apiKey: $apiKey,
+                apiUrl: config('services.ai_provider.url'),
+            );
+        });
     }
 
     /**

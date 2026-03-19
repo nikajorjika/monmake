@@ -11,6 +11,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
 
     Route::post('/image', [ImageController::class, 'store'])->name('image.store');
+    Route::post('/image/{generation}/process', [ImageController::class, 'process'])->name('image.process');
 });
 
 require __DIR__.'/settings.php';

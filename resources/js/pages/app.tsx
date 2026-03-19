@@ -6,7 +6,7 @@ import { AppShell } from '@/components/AppShell';
 import { GenerateButton } from '@/components/GenerateButton';
 import { HeroCanvas } from '@/components/HeroCanvas';
 import { UploadSurface } from '@/components/UploadSurface';
-import { ApiError, uploadImage } from '@/lib/api';
+import { ApiError, processGeneration, uploadImage } from '@/lib/api';
 import { login, register } from '@/routes';
 
 type ActionType = 'enhance' | 'make_professional';
@@ -75,6 +75,21 @@ function AuthenticatedTool() {
     const [generationId, setGenerationId] = useState<string | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [selectedAction, setSelectedAction] = useState<ActionType | null>(null);
+    const [processError, setProcessError] = useState<string | null>(null);
+
+    async function handleGenerate() {
+        if (!generationId || !selectedAction) return;
+        setProcessError(null);
+        setScreenState('processing');
+        try {
+            await processGeneration(generationId, selectedAction);
+        } catch (err) {
+            const message =
+                err instanceof ApiError ? err.message : 'Something went wrong. Please try again.';
+            setProcessError(message);
+            setScreenState('ready');
+        }
+    }
 
     async function handleFileChange(file: File | null) {
         if (!file) {
@@ -113,9 +128,9 @@ function AuthenticatedTool() {
                 uploading={screenState === 'uploading'}
             />
 
-            {uploadError && (
+            {(uploadError ?? processError) && (
                 <p className="text-center text-xs text-destructive-foreground">
-                    {uploadError}
+                    {uploadError ?? processError}
                 </p>
             )}
 
@@ -149,7 +164,7 @@ function AuthenticatedTool() {
                                 <GenerateButton
                                     disabled={!canGenerate}
                                     loading={false}
-                                    onClick={() => {}}
+                                    onClick={handleGenerate}
                                 />
                             </div>
                         );
