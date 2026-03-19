@@ -6,11 +6,13 @@ use App\Enums\ActionType;
 use App\Enums\GenerationStatus;
 use App\Http\Requests\ProcessImageRequest;
 use App\Http\Requests\StoreImageRequest;
+use Illuminate\Http\Request;
 use App\Jobs\ProcessImageGeneration;
 use App\Models\ImageGeneration;
 use App\Services\CreditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Illuminate\Support\Str;
 
 class ImageController extends Controller
@@ -34,6 +36,29 @@ class ImageController extends Controller
         ]);
 
         return response()->json(['generation_id' => $generation->id], 201);
+    }
+
+    public function status(Request $request, ImageGeneration $generation): JsonResponse
+    {
+        abort_if($generation->user_id !== $request->user()->id, 403);
+
+        return response()->json([
+            'status' => $generation->status->value,
+            'processed_path' => $generation->processed_path,
+        ]);
+    }
+
+    public function result(Request $request, ImageGeneration $generation): SymfonyResponse
+    {
+        abort_if($generation->user_id !== $request->user()->id, 403);
+        abort_if($generation->status !== GenerationStatus::Completed || ! $generation->processed_path, 404);
+
+        $ext = strtolower(pathinfo($generation->processed_path, PATHINFO_EXTENSION));
+        $mimeType = $ext === 'png' ? 'image/png' : 'image/jpeg';
+
+        return Storage::disk('private')->response($generation->processed_path, null, [
+            'Content-Type' => $mimeType,
+        ]);
     }
 
     public function process(ProcessImageRequest $request, ImageGeneration $generation): JsonResponse

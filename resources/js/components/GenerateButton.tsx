@@ -14,7 +14,7 @@ export function GenerateButton({ disabled, loading, onClick }: Props) {
             onClick={onClick}
             disabled={disabled || loading}
             className={cn(
-                'relative w-full rounded-2xl px-6 py-3.5 text-sm font-medium transition-all duration-200',
+                'relative min-h-[44px] w-full rounded-2xl px-6 py-3 text-sm font-medium transition-all duration-200',
                 disabled || loading
                     ? 'cursor-not-allowed bg-surface-2 text-muted-foreground/40'
                     : 'bg-app-accent/15 text-app-accent shadow-[0_0_28px_-6px_oklch(0.67_0.19_245_/_0.5)] hover:bg-app-accent/25 hover:shadow-[0_0_36px_-4px_oklch(0.67_0.19_245_/_0.65)]',

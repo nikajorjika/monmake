@@ -38,6 +38,23 @@ export async function uploadImage(file: File): Promise<{ generation_id: string }
     return data as { generation_id: string };
 }
 
+export async function getGenerationStatus(
+    generationId: string,
+): Promise<{ status: string; processed_path: string | null }> {
+    const response = await fetch(`/image/${generationId}/status`, {
+        headers: {
+            'X-XSRF-TOKEN': getCsrfToken(),
+            Accept: 'application/json',
+        },
+    });
+
+    if (!response.ok) {
+        throw new ApiError(response.status, 'Failed to fetch generation status.');
+    }
+
+    return response.json();
+}
+
 export async function processGeneration(generationId: string, actionType: string): Promise<void> {
     const response = await fetch(`/image/${generationId}/process`, {
         method: 'POST',

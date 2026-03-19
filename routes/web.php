@@ -12,6 +12,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('/image', [ImageController::class, 'store'])->name('image.store');
     Route::post('/image/{generation}/process', [ImageController::class, 'process'])->name('image.process');
+    Route::get('/image/{generation}/status', [ImageController::class, 'status'])->name('image.status');
+    Route::get('/image/{generation}/result', [ImageController::class, 'result'])->name('image.result');
 });
 
 require __DIR__.'/settings.php';

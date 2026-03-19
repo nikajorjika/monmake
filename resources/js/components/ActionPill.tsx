@@ -17,7 +17,7 @@ export function ActionPill({ action, label, description, cost, selected, onSelec
             type="button"
             onClick={() => onSelect(action)}
             className={cn(
-                'group relative flex w-full flex-col gap-1 rounded-2xl border px-5 py-4 text-left transition-all duration-200',
+                'group relative flex min-h-[44px] w-full flex-col gap-1 rounded-2xl border px-5 py-4 text-left transition-all duration-200',
                 selected
                     ? 'border-app-accent/60 bg-app-accent/10 shadow-[0_0_24px_-6px_oklch(0.67_0.19_245_/_0.4)]'
                     : 'border-border/50 bg-surface-2 hover:border-app-accent/30 hover:shadow-[0_0_16px_-8px_oklch(0.67_0.19_245_/_0.25)]',
