@@ -1,13 +1,19 @@
-import { Link, Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
+import { useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { HeroCanvas } from '@/components/HeroCanvas';
+import { UploadSurface } from '@/components/UploadSurface';
+import { ApiError, uploadImage } from '@/lib/api';
 import { login, register } from '@/routes';
 
+// ─── Screen state machine ────────────────────────────────────────────────────
+type ScreenState = 'idle' | 'uploading' | 'ready' | 'processing' | 'result' | 'error';
+
+// ─── Guest landing ────────────────────────────────────────────────────────────
 function GuestCallToAction() {
     return (
         <div className="flex flex-col items-center gap-5">
-            {/* Feature pills */}
             <div className="flex flex-wrap justify-center gap-2">
                 {['10 free credits', 'No payment required', 'Instant results'].map((f) => (
                     <span
@@ -19,7 +25,6 @@ function GuestCallToAction() {
                 ))}
             </div>
 
-            {/* Primary CTA */}
             <Link
                 href={register().url}
                 className="group flex items-center gap-2 rounded-xl border border-app-accent/30 bg-app-accent/10 px-6 py-3 text-sm font-medium text-app-accent shadow-[0_0_24px_-6px_oklch(0.67_0.19_245_/_0.35)] transition-all duration-200 hover:bg-app-accent/20 hover:shadow-[0_0_32px_-4px_oklch(0.67_0.19_245_/_0.5)]"
@@ -41,6 +46,66 @@ function GuestCallToAction() {
     );
 }
 
+// ─── Authenticated tool ───────────────────────────────────────────────────────
+function AuthenticatedTool() {
+    const [screenState, setScreenState] = useState<ScreenState>('idle');
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [generationId, setGenerationId] = useState<string | null>(null);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+
+    async function handleFileChange(file: File | null) {
+        if (!file) {
+            setSelectedFile(null);
+            setGenerationId(null);
+            setUploadError(null);
+            setScreenState('idle');
+            return;
+        }
+
+        setSelectedFile(file);
+        setUploadError(null);
+        setScreenState('uploading');
+
+        try {
+            const { generation_id } = await uploadImage(file);
+            setGenerationId(generation_id);
+            setScreenState('ready');
+        } catch (err) {
+            const message =
+                err instanceof ApiError
+                    ? err.message
+                    : 'Upload failed. Please try again.';
+            setUploadError(message);
+            setSelectedFile(null);
+            setScreenState('idle');
+        }
+    }
+
+    return (
+        <div className="flex w-full flex-col gap-4">
+            <UploadSurface
+                file={selectedFile}
+                onFileChange={handleFileChange}
+                uploading={screenState === 'uploading'}
+            />
+
+            {uploadError && (
+                <p className="text-center text-xs text-destructive-foreground">
+                    {uploadError}
+                </p>
+            )}
+
+            {/* Action pills + generate CTA will be added in US-008 / US-009 */}
+            {screenState === 'ready' && generationId && (
+                <p className="text-center text-xs text-muted-foreground/50">
+                    Image ready · generation {generationId.slice(0, 8)}…
+                </p>
+            )}
+        </div>
+    );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 export default function App() {
     const { auth } = usePage().props;
     const isAuthenticated = !!auth?.user;
@@ -50,7 +115,7 @@ export default function App() {
             <Head title="AI Image Enhancer" />
             <AppShell>
                 <HeroCanvas>
-                    {!isAuthenticated && <GuestCallToAction />}
+                    {isAuthenticated ? <AuthenticatedTool /> : <GuestCallToAction />}
                 </HeroCanvas>
             </AppShell>
         </>

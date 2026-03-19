@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ImageController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -8,6 +9,8 @@ Route::get('/', fn () => Inertia::render('app'))->name('app');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+
+    Route::post('/image', [ImageController::class, 'store'])->name('image.store');
 });
 
 require __DIR__.'/settings.php';

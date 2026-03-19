@@ -1,0 +1,39 @@
+function getCsrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+export class ApiError extends Error {
+    constructor(
+        public readonly status: number,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+export async function uploadImage(file: File): Promise<{ generation_id: string }> {
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const response = await fetch('/image', {
+        method: 'POST',
+        headers: {
+            'X-XSRF-TOKEN': getCsrfToken(),
+            Accept: 'application/json',
+        },
+        body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const message =
+            (data.errors?.image as string[] | undefined)?.[0] ??
+            (data.message as string | undefined) ??
+            'Upload failed. Please try again.';
+        throw new ApiError(response.status, message);
+    }
+
+    return data as { generation_id: string };
+}
